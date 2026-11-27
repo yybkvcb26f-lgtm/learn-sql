@@ -1,0 +1,303 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Aprende SQL">
+<title>Aprende SQL</title>
+<style>
+:root{
+  --bg:#f6f7f9;--card:#fff;--ink:#0f172a;--muted:#64748b;--line:#e2e8f0;
+  --acc:#2563eb;--acc-soft:#dbeafe;--ok:#16a34a;--ok-soft:#dcfce7;--bad:#dc2626;--bad-soft:#fee2e2;
+  --code:#0f172a;--code-ink:#e2e8f0;
+  --banca:#2563eb;--farma:#16a34a;--retail:#ea580c;--fmcg:#9333ea;
+}
+@media (prefers-color-scheme:dark){:root{
+  --bg:#0b1120;--card:#111827;--ink:#e5e7eb;--muted:#94a3b8;--line:#1f2937;
+  --acc:#60a5fa;--acc-soft:#1e3a5f;--ok:#4ade80;--ok-soft:#14321f;--bad:#f87171;--bad-soft:#3b1414;
+  --code:#020617;--code-ink:#e2e8f0;
+}}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.45 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+header{position:sticky;top:0;z-index:5;background:var(--bg);padding:calc(10px + env(safe-area-inset-top)) 16px 10px;border-bottom:1px solid var(--line)}
+header h1{margin:0;font-size:20px}
+.bar{height:6px;background:var(--line);border-radius:3px;margin-top:8px;overflow:hidden}
+.bar>div{height:100%;background:var(--ok);width:0;transition:width .3s}
+.sub{color:var(--muted);font-size:13px}
+main{max-width:900px;margin:0 auto;padding:12px 12px calc(90px + env(safe-area-inset-bottom))}
+nav{position:fixed;bottom:0;left:0;right:0;display:flex;background:var(--card);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom);z-index:5}
+nav button{flex:1;background:none;border:0;padding:12px 4px;font-size:14px;color:var(--muted)}
+nav button.on{color:var(--acc);font-weight:600}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin-bottom:12px}
+.mod summary{cursor:pointer;font-weight:600;list-style:none;display:flex;justify-content:space-between;align-items:center}
+.mod summary::-webkit-details-marker{display:none}
+.ej{display:flex;align-items:center;gap:10px;padding:10px 4px;border-top:1px solid var(--line);cursor:pointer}
+.ej:first-of-type{margin-top:10px}
+.ej .chk{width:22px;height:22px;border-radius:50%;border:2px solid var(--line);flex:none;display:grid;place-items:center;font-size:13px;color:#fff}
+.ej.done .chk{background:var(--ok);border-color:var(--ok)}
+.tag{font-size:11px;font-weight:600;padding:2px 8px;border-radius:999px;color:#fff;text-transform:uppercase;letter-spacing:.03em}
+.t-banca{background:var(--banca)}.t-farma{background:var(--farma)}.t-retail{background:var(--retail)}.t-fmcg{background:var(--fmcg)}
+pre.teoria{white-space:pre-wrap;background:var(--acc-soft);border-radius:8px;padding:10px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;margin:10px 0 0}
+textarea{width:100%;min-height:140px;border-radius:10px;border:1px solid var(--line);background:var(--code);color:var(--code-ink);font:16px/1.4 ui-monospace,Menlo,Consolas,monospace;padding:12px;resize:vertical}
+.btns{display:flex;flex-wrap:wrap;gap:8px;margin:10px 0}
+.btn{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:10px;padding:10px 14px;font-size:15px;cursor:pointer}
+.btn.pri{background:var(--acc);border-color:var(--acc);color:#fff;font-weight:600}
+.btn.ok{background:var(--ok);border-color:var(--ok);color:#fff;font-weight:600}
+.msg{border-radius:10px;padding:10px 12px;margin:10px 0;font-size:15px}
+.msg.ok{background:var(--ok-soft);color:var(--ok)}
+.msg.bad{background:var(--bad-soft);color:var(--bad)}
+.msg.info{background:var(--acc-soft)}
+.tbl{overflow:auto;max-height:55vh;border:1px solid var(--line);border-radius:10px}
+table{border-collapse:collapse;font-size:13px;width:max-content;min-width:100%}
+th,td{padding:6px 10px;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}
+th{position:sticky;top:0;background:var(--card);font-weight:600}
+td.num{text-align:right;font-variant-numeric:tabular-nums}
+td.null{color:var(--muted);font-style:italic}
+.schema{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.chip{font-size:13px;border:1px solid var(--line);border-radius:8px;padding:4px 8px;background:var(--bg);cursor:pointer}
+.cols{font:12px ui-monospace,Menlo,monospace;color:var(--muted)}
+.row{display:flex;justify-content:space-between;align-items:center;gap:8px}
+.back{background:none;border:0;color:var(--acc);font-size:15px;padding:0;cursor:pointer}
+h2{font-size:18px;margin:6px 0}
+code{font-family:ui-monospace,Menlo,monospace}
+.hidden{display:none}
+.filtros{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
+.filtros button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font-size:13px}
+.filtros button.on{background:var(--ink);color:var(--bg)}
+</style>
+</head>
+<body>
+<header>
+  <div class="row"><h1>Aprende SQL</h1><span class="sub" id="cuenta"></span></div>
+  <div class="bar"><div id="barra"></div></div>
+</header>
+
+<main>
+  <section id="v-lista"></section>
+  <section id="v-ej" class="hidden"></section>
+  <section id="v-libre" class="hidden"></section>
+  <section id="v-tablas" class="hidden"></section>
+  <div id="cargando" class="msg info">Cargando motor SQL…</div>
+</main>
+
+<nav>
+  <button data-v="lista" class="on">📚 Ejercicios</button>
+  <button data-v="libre">⌨️ Zona libre</button>
+  <button data-v="tablas">🗂️ Tablas</button>
+</nav>
+
+<script src="https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/sql-wasm.js"></script>
+<script>
+const SEED = __SEED__;
+const MODULOS = __MODULOS__;
+const EJERCICIOS = __EJERCICIOS__;
+const TABLAS = __TABLAS__;
+const SECTORES = {banca:"Banca", farma:"Farma", retail:"Retail", fmcg:"FMCG"};
+
+// ---------- Estado (guardado en el navegador) ----------
+const KEY = "aprende-sql-v1";
+let estado = {hechos:{}, borradores:{}, libre:"SELECT * FROM clientes LIMIT 10;", filtro:"todos"};
+try { Object.assign(estado, JSON.parse(localStorage.getItem(KEY)) || {}); } catch(e) {}
+function guardar(){ try { localStorage.setItem(KEY, JSON.stringify(estado)); } catch(e) {} }
+
+let SQL, db;
+function nuevaBD(){ const d = new SQL.Database(); d.exec(SEED); return d; }
+
+// ---------- Utilidades ----------
+const $ = s => document.querySelector(s);
+const esc = s => String(s).replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+
+function ejecutar(sql){
+  // Cada ejecución sobre una copia limpia: así un DELETE o UPDATE no rompe los ejercicios
+  const d = nuevaBD();
+  try {
+    const r = d.exec(sql);
+    return {ok:true, res: r.length ? r[r.length-1] : {columns:[], values:[]}};
+  } catch(e){ return {ok:false, error:e.message}; }
+  finally { d.close(); }
+}
+
+function tablaHTML(res, max=500){
+  if(!res.columns.length) return '<div class="msg info">Consulta ejecutada. No devuelve filas.</div>';
+  const filas = res.values.slice(0, max);
+  let h = `<div class="sub" style="margin:6px 0">${res.values.length} fila${res.values.length===1?"":"s"}${res.values.length>max?` (se muestran ${max})`:""}</div><div class="tbl"><table><thead><tr>`;
+  h += res.columns.map(c => `<th>${esc(c)}</th>`).join("") + "</tr></thead><tbody>";
+  for(const f of filas){
+    h += "<tr>" + f.map(v => v===null ? '<td class="null">NULL</td>'
+      : typeof v==="number" ? `<td class="num">${esc(v)}</td>` : `<td>${esc(v)}</td>`).join("") + "</tr>";
+  }
+  return h + "</tbody></table></div>";
+}
+
+function norm(v){
+  if(v===null) return "∅";
+  if(typeof v==="number") return (Math.round(v*100)/100).toFixed(2);
+  return String(v);
+}
+function comparar(usuario, solucion, ordenado){
+  const a = usuario.values.map(r => r.map(norm).join("¦"));
+  const b = solucion.values.map(r => r.map(norm).join("¦"));
+  if(usuario.columns.length !== solucion.columns.length)
+    return {ok:false, motivo:`Tu resultado tiene ${usuario.columns.length} columna(s) y se esperaban ${solucion.columns.length}.`};
+  if(a.length !== b.length)
+    return {ok:false, motivo:`Tu resultado tiene ${a.length} fila(s) y se esperaban ${b.length}.`};
+  const A = ordenado ? a : [...a].sort(), B = ordenado ? b : [...b].sort();
+  for(let i=0;i<A.length;i++) if(A[i]!==B[i]){
+    const mismosDatos = [...a].sort().join("\n") === [...b].sort().join("\n");
+    return {ok:false, motivo: mismosDatos ? "Los datos son correctos, pero el orden no." :
+      "El número de filas y columnas cuadra, pero algunos valores no coinciden (revisa filtros, redondeo y el orden de las columnas)."};
+  }
+  return {ok:true};
+}
+
+// ---------- Vistas ----------
+function progreso(){
+  const n = EJERCICIOS.filter(e => estado.hechos[e.id]).length;
+  $("#cuenta").textContent = `${n}/${EJERCICIOS.length} hechos`;
+  $("#barra").style.width = (100*n/EJERCICIOS.length) + "%";
+}
+
+function mostrar(v){
+  for(const s of ["lista","ej","libre","tablas"]) $("#v-"+s).classList.toggle("hidden", s!==v);
+  document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v===v || (v==="ej" && b.dataset.v==="lista")));
+  window.scrollTo(0,0);
+}
+
+function vistaLista(){
+  const f = estado.filtro;
+  let h = `<div class="filtros">` + ["todos", ...Object.keys(SECTORES)].map(s =>
+    `<button data-f="${s}" class="${f===s?"on":""}">${s==="todos"?"Todos":SECTORES[s]}</button>`).join("") + `</div>`;
+  for(const m of MODULOS){
+    const ejs = EJERCICIOS.filter(e => e.modulo===m.id && (f==="todos" || e.sector===f));
+    if(!ejs.length) continue;
+    const hechos = ejs.filter(e => estado.hechos[e.id]).length;
+    const abierto = hechos < ejs.length && !MODULOS.slice(0, MODULOS.indexOf(m)).some(mm =>
+      EJERCICIOS.some(e => e.modulo===mm.id && (f==="todos"||e.sector===f) && !estado.hechos[e.id]));
+    h += `<details class="card mod" ${abierto?"open":""}><summary><span>${esc(m.titulo)}</span><span class="sub">${hechos}/${ejs.length}</span></summary>
+      <pre class="teoria">${esc(m.teoria)}</pre>`;
+    for(const e of ejs){
+      h += `<div class="ej ${estado.hechos[e.id]?"done":""}" data-id="${e.id}">
+        <span class="chk">${estado.hechos[e.id]?"✓":""}</span>
+        <span style="flex:1">${esc(e.titulo)}</span>
+        <span class="tag t-${e.sector}">${SECTORES[e.sector]}</span></div>`;
+    }
+    h += `</details>`;
+  }
+  $("#v-lista").innerHTML = h;
+  $("#v-lista").querySelectorAll(".ej").forEach(el => el.onclick = () => abrirEj(el.dataset.id));
+  $("#v-lista").querySelectorAll(".filtros button").forEach(b => b.onclick = () => { estado.filtro=b.dataset.f; guardar(); vistaLista(); });
+}
+
+function esquemaHTML(sector){
+  return `<div class="schema">` + TABLAS[sector].map(t => {
+    const cols = db.exec(`PRAGMA table_info(${t})`)[0].values.map(c => c[1]).join(", ");
+    return `<div class="chip" data-t="${t}"><b>${t}</b><div class="cols">${esc(cols)}</div></div>`;
+  }).join("") + `</div>`;
+}
+
+function abrirEj(id){
+  const i = EJERCICIOS.findIndex(e => e.id===id), e = EJERCICIOS[i];
+  const sig = EJERCICIOS[i+1];
+  const v = $("#v-ej");
+  v.innerHTML = `
+    <button class="back" id="volver">‹ Ejercicios</button>
+    <div class="card">
+      <div class="row"><span class="sub">${esc(MODULOS.find(m=>m.id===e.modulo).titulo)}</span><span class="tag t-${e.sector}">${SECTORES[e.sector]}</span></div>
+      <h2>${estado.hechos[e.id]?"✅ ":""}${esc(e.titulo)}</h2>
+      <div>${esc(e.enunciado)}</div>
+      <div class="sub" style="margin-top:10px">Tablas (toca una para ver sus datos):</div>
+      ${esquemaHTML(e.sector)}
+    </div>
+    <textarea id="sql" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="Escribe tu consulta…">${esc(estado.borradores[e.id] || "")}</textarea>
+    <div class="btns">
+      <button class="btn pri" id="comprobar">Comprobar</button>
+      <button class="btn" id="ejecutar">Solo ejecutar</button>
+      <button class="btn" id="pista">💡 Pista</button>
+      <button class="btn" id="sol">Ver solución</button>
+      ${sig?`<button class="btn" id="siguiente">Siguiente ›</button>`:""}
+    </div>
+    <div id="salida"></div>`;
+  mostrar("ej");
+  const ta = $("#sql"), out = $("#salida");
+  ta.oninput = () => { estado.borradores[e.id] = ta.value; guardar(); };
+  ta.onkeydown = ev => { if((ev.ctrlKey||ev.metaKey) && ev.key==="Enter"){ ev.preventDefault(); $("#comprobar").click(); } };
+  $("#volver").onclick = () => { vistaLista(); mostrar("lista"); };
+  if(sig) $("#siguiente").onclick = () => abrirEj(sig.id);
+  v.querySelectorAll(".chip").forEach(c => c.onclick = () => {
+    const r = ejecutar(`SELECT * FROM ${c.dataset.t} LIMIT 20`);
+    out.innerHTML = `<div class="sub">Primeras filas de <b>${c.dataset.t}</b>:</div>` + tablaHTML(r.res);
+  });
+  $("#pista").onclick = () => out.innerHTML = `<div class="msg info">💡 ${esc(e.pista)}</div>`;
+  $("#sol").onclick = () => {
+    out.innerHTML = `<div class="msg info">Una solución posible (hay más de una forma de hacerlo):</div><pre class="teoria">${esc(e.solucion)}</pre>
+      <button class="btn" id="copiar">Pegar en el editor</button>`;
+    $("#copiar").onclick = () => { ta.value = e.solucion; ta.oninput(); };
+  };
+  $("#ejecutar").onclick = () => {
+    if(!ta.value.trim()) return;
+    const r = ejecutar(ta.value);
+    out.innerHTML = r.ok ? tablaHTML(r.res) : `<div class="msg bad">Error: ${esc(r.error)}</div>`;
+  };
+  $("#comprobar").onclick = () => {
+    if(!ta.value.trim()) return;
+    const r = ejecutar(ta.value);
+    if(!r.ok){ out.innerHTML = `<div class="msg bad">Error: ${esc(r.error)}</div>`; return; }
+    const s = ejecutar(e.solucion);
+    const c = comparar(r.res, s.res, e.ordenado);
+    if(c.ok){
+      estado.hechos[e.id] = true; guardar(); progreso();
+      out.innerHTML = `<div class="msg ok">✅ ¡Correcto!</div>` + tablaHTML(r.res);
+    } else {
+      out.innerHTML = `<div class="msg bad">❌ ${esc(c.motivo)}</div>` + tablaHTML(r.res) +
+        `<details style="margin-top:10px"><summary class="sub">Ver resultado esperado</summary>${tablaHTML(s.res)}</details>`;
+    }
+  };
+}
+
+function vistaLibre(){
+  $("#v-libre").innerHTML = `
+    <div class="card"><b>Zona libre</b><div class="sub">Prueba lo que quieras con todas las tablas. Los cambios (INSERT, DELETE…) no se guardan: cada ejecución parte de los datos originales.</div></div>
+    <textarea id="sql-libre" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off">${esc(estado.libre)}</textarea>
+    <div class="btns"><button class="btn pri" id="run-libre">Ejecutar</button></div>
+    <div id="out-libre"></div>`;
+  const ta = $("#sql-libre");
+  ta.oninput = () => { estado.libre = ta.value; guardar(); };
+  ta.onkeydown = ev => { if((ev.ctrlKey||ev.metaKey) && ev.key==="Enter"){ ev.preventDefault(); $("#run-libre").click(); } };
+  $("#run-libre").onclick = () => {
+    const r = ejecutar(ta.value);
+    $("#out-libre").innerHTML = r.ok ? tablaHTML(r.res) : `<div class="msg bad">Error: ${esc(r.error)}</div>`;
+  };
+}
+
+function vistaTablas(){
+  let h = "";
+  for(const s of Object.keys(SECTORES)){
+    h += `<div class="card"><span class="tag t-${s}">${SECTORES[s]}</span>${esquemaHTML(s)}</div>`;
+  }
+  h += `<div id="out-tablas"></div>`;
+  $("#v-tablas").innerHTML = h;
+  $("#v-tablas").querySelectorAll(".chip").forEach(c => c.onclick = () => {
+    const r = ejecutar(`SELECT * FROM ${c.dataset.t}`);
+    $("#out-tablas").innerHTML = `<div class="card"><b>${c.dataset.t}</b>${tablaHTML(r.res, 200)}</div>`;
+    $("#out-tablas").scrollIntoView({behavior:"smooth"});
+  });
+}
+
+document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+  if(b.dataset.v==="lista") vistaLista();
+  mostrar(b.dataset.v);
+});
+
+// ---------- Arranque ----------
+initSqlJs({ locateFile: f => `https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/${f}` })
+  .then(S => {
+    SQL = S; db = nuevaBD();
+    $("#cargando").remove();
+    progreso(); vistaLista(); vistaLibre(); vistaTablas(); mostrar("lista");
+  })
+  .catch(err => { $("#cargando").className = "msg bad"; $("#cargando").textContent = "No se pudo cargar el motor SQL. Revisa tu conexión. (" + err + ")"; });
+</script>
+</body>
+</html>
