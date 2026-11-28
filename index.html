@@ -66,6 +66,22 @@ code{font-family:ui-monospace,Menlo,monospace}
 .filtros{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:12px}
 .filtros button{border:1px solid var(--line);background:var(--card);color:var(--ink);border-radius:999px;padding:6px 12px;font-size:13px}
 .filtros button.on{background:var(--ink);color:var(--bg)}
+/* Editor con colores */
+.editor{position:relative}
+.editor pre.hl,.editor textarea{margin:0;padding:12px;font:16px/1.4 ui-monospace,Menlo,Consolas,monospace;letter-spacing:0;white-space:pre-wrap;overflow-wrap:anywhere;word-break:normal;tab-size:2;border:1px solid transparent;border-radius:10px}
+.editor pre.hl{background:var(--code);color:var(--code-ink);min-height:140px;border-color:var(--line)}
+.editor textarea{position:absolute;inset:0;width:100%;height:100%;min-height:0;background:transparent;color:transparent;-webkit-text-fill-color:transparent;caret-color:#fff;resize:none;overflow:hidden;outline:none}
+.editor textarea::placeholder{color:#64748b;-webkit-text-fill-color:#64748b}
+.hl .k{color:#c084fc}.hl .f{color:#fbbf24}.hl .s{color:#86efac}.hl .n{color:#fb923c}
+.hl .t{color:#2dd4bf}.hl .col{color:#93c5fd}.hl .c{color:#64748b;font-style:italic}.hl .o{color:#94a3b8}
+pre.hl.codigo{background:var(--code);color:var(--code-ink);border-radius:8px;padding:10px;font:13px/1.5 ui-monospace,Menlo,Consolas,monospace;white-space:pre-wrap;margin:10px 0 0}
+.sug{display:flex;gap:6px;overflow-x:auto;padding:8px 0 2px;-webkit-overflow-scrolling:touch}
+.sug:empty{display:none}
+.sug button{flex:none;border:1px solid var(--line);border-left-width:4px;background:var(--card);color:var(--ink);border-radius:8px;padding:6px 10px;font:14px ui-monospace,Menlo,Consolas,monospace;cursor:pointer}
+.sug button small{color:var(--muted);font-size:11px;margin-left:6px}
+.sug .s-kw{border-left-color:#c084fc}.sug .s-fn{border-left-color:#fbbf24}.sug .s-tab{border-left-color:#2dd4bf}.sug .s-col{border-left-color:#93c5fd}
+.leyenda{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--muted);margin:6px 0 0}
+.leyenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 </style>
 </head>
 <body>
@@ -118,6 +134,139 @@ function ejecutar(sql){
   } catch(e){ return {ok:false, error:e.message}; }
   finally { d.close(); }
 }
+
+// ---------- Colores, autocompletado y errores ----------
+const KW = ["SELECT","FROM","WHERE","AND","OR","NOT","IN","BETWEEN","LIKE","IS NULL","IS NOT NULL","ORDER BY","GROUP BY",
+  "HAVING","LIMIT","OFFSET","DISTINCT","AS","JOIN","LEFT JOIN","INNER JOIN","ON","CASE","WHEN","THEN","ELSE","END","WITH",
+  "OVER","PARTITION BY","ASC","DESC","UNION","UNION ALL","EXISTS","INSERT INTO","VALUES","UPDATE","SET","DELETE FROM"];
+const KW_SET = new Set(KW.flatMap(k => k.split(" ")).concat(["BY","IS","NULL","INNER","LEFT","RIGHT","OUTER","CROSS","ALL","INTO",
+  "DELETE","INSERT","CREATE","TABLE","INTEGER","REAL","TEXT","PRIMARY","KEY","REFERENCES","DROP"]));
+const FN = ["COUNT","SUM","AVG","MIN","MAX","ROUND","UPPER","LOWER","LENGTH","SUBSTR","TRIM","REPLACE","STRFTIME","DATE",
+  "JULIANDAY","CAST","COALESCE","IFNULL","ABS","ROW_NUMBER","RANK","DENSE_RANK","LAG","LEAD"];
+const FN_SET = new Set(FN);
+let SCHEMA = {}, COLS = new Set();
+
+function resaltar(sql){
+  const re = /(--[^\n]*)|('(?:[^']|'')*'?)|("[^"]*"?)|(\b\d+(?:\.\d+)?\b)|([A-Za-z_][A-Za-z0-9_]*)|([\s\S])/g;
+  let out = "", m;
+  while((m = re.exec(sql))){
+    if(m[1]) out += `<span class="c">${esc(m[1])}</span>`;
+    else if(m[2] || m[3]) out += `<span class="s">${esc(m[0])}</span>`;
+    else if(m[4]) out += `<span class="n">${m[4]}</span>`;
+    else if(m[5]){
+      const w = m[5], u = w.toUpperCase(), l = w.toLowerCase();
+      if(FN_SET.has(u) && /^\s*\(/.test(sql.slice(re.lastIndex))) out += `<span class="f">${esc(w)}</span>`;
+      else if(KW_SET.has(u)) out += `<span class="k">${esc(w)}</span>`;
+      else if(SCHEMA[l]) out += `<span class="t">${esc(w)}</span>`;
+      else if(COLS.has(l)) out += `<span class="col">${esc(w)}</span>`;
+      else out += esc(w);
+    }
+    else out += /[(),;=<>*+\-\/|.%!]/.test(m[6]) ? `<span class="o">${esc(m[6])}</span>` : esc(m[6]);
+  }
+  return out;
+}
+
+// alias → tabla, a partir de "FROM tabla alias" / "JOIN tabla AS alias"
+function aliasMap(sql){
+  const m = {}, re = /\b(?:FROM|JOIN)\s+([A-Za-z_]\w*)(?:\s+(?:AS\s+)?([A-Za-z_]\w*))?/gi;
+  let x;
+  while((x = re.exec(sql))){
+    const t = x[1].toLowerCase();
+    if(!SCHEMA[t]) continue;
+    m[t] = t;
+    if(x[2] && !KW_SET.has(x[2].toUpperCase())) m[x[2].toLowerCase()] = t;
+  }
+  return m;
+}
+
+function sugerencias(sql, pos){
+  const antes = sql.slice(0, pos);
+  if(((antes.match(/'/g) || []).length % 2) === 1) return null; // dentro de un texto
+  const am = aliasMap(sql);
+  const punto = antes.match(/([A-Za-z_]\w*)\.(\w*)$/);
+  if(punto){
+    const t = am[punto[1].toLowerCase()], p = punto[2].toLowerCase();
+    if(!t) return null;
+    return {pref: punto[2], items: SCHEMA[t].filter(c => c.toLowerCase().startsWith(p) && c.toLowerCase() !== p)
+      .map(c => ({txt:c, tipo:"col", info:t}))};
+  }
+  const w = antes.match(/[A-Za-z_]\w*$/);
+  if(!w) return null;
+  const p = w[0].toLowerCase(), items = [], vistos = new Set();
+  const add = (txt, tipo, info, prio) => {
+    const l = txt.toLowerCase();
+    if(!l.startsWith(p) || l === p) return;
+    const clave = tipo === "col" && prio === 3 ? "c:" + txt : tipo + ":" + txt + ":" + info;
+    if(vistos.has(clave)){ if(prio === 3){ const it = items.find(i => i.clave === clave); if(it && !it.info.includes(info)) it.info += ", " + info; } return; }
+    vistos.add(clave); items.push({txt, tipo, info, prio, clave});
+  };
+  const usadas = [...new Set(Object.values(am))];
+  for(const t of usadas) for(const c of SCHEMA[t]) add(c, "col", t, 0);
+  for(const t in SCHEMA) add(t, "tab", "tabla", 1);
+  for(const k of KW) add(k, "kw", "", 2);
+  for(const f of FN) add(f + "(", "fn", "", 2);
+  for(const t in SCHEMA) if(!usadas.includes(t)) for(const c of SCHEMA[t]) add(c, "col", t, 3);
+  items.sort((a, b) => a.prio - b.prio || a.txt.length - b.txt.length || a.txt.localeCompare(b.txt));
+  return {pref: w[0], items: items.slice(0, 15)};
+}
+
+function crearEditor(cont, valor, {placeholder = "", onChange, onRun} = {}){
+  cont.innerHTML = `<div class="editor"><pre class="hl" aria-hidden="true"></pre><textarea spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="${esc(placeholder)}"></textarea></div><div class="sug"></div>`;
+  const ta = cont.querySelector("textarea"), hl = cont.querySelector(".hl"), sug = cont.querySelector(".sug");
+  let actuales = [], pref = "";
+  const pintar = () => { const v = ta.value; hl.innerHTML = resaltar(v) + (v.endsWith("\n") || !v ? " " : ""); };
+  const sugerir = () => {
+    const r = sugerencias(ta.value, ta.selectionStart);
+    actuales = r ? r.items : []; pref = r ? r.pref : "";
+    sug.innerHTML = actuales.map((s, i) => `<button type="button" data-i="${i}" class="s-${s.tipo}">${esc(s.txt)}${s.info ? `<small>${esc(s.info)}</small>` : ""}</button>`).join("");
+  };
+  const cambio = () => { pintar(); sugerir(); if(onChange) onChange(ta.value); };
+  const aceptar = i => {
+    const s = actuales[i], pos = ta.selectionStart;
+    const extra = s.tipo === "kw" || s.tipo === "tab" ? " " : "";
+    ta.setRangeText(s.txt + extra, pos - pref.length, pos, "end");
+    ta.focus(); cambio();
+  };
+  ta.addEventListener("input", cambio);
+  ta.addEventListener("click", sugerir);
+  ta.addEventListener("keyup", e => { if(e.key.startsWith("Arrow") || e.key === "Home" || e.key === "End") sugerir(); });
+  ta.addEventListener("keydown", e => {
+    if((e.ctrlKey || e.metaKey) && e.key === "Enter"){ e.preventDefault(); if(onRun) onRun(); return; }
+    if(e.key === "Tab"){
+      e.preventDefault();
+      if(actuales.length) aceptar(0);
+      else { ta.setRangeText("  ", ta.selectionStart, ta.selectionEnd, "end"); cambio(); }
+    }
+    if(e.key === "Escape"){ actuales = []; sug.innerHTML = ""; }
+  });
+  // que tocar una sugerencia no cierre el teclado
+  sug.addEventListener("mousedown", e => e.preventDefault());
+  sug.addEventListener("pointerdown", e => { if(e.pointerType === "mouse") e.preventDefault(); });
+  sug.addEventListener("click", e => { const b = e.target.closest("button"); if(b) aceptar(+b.dataset.i); });
+  ta.value = valor || ""; pintar();
+  return { get value(){ return ta.value; }, set value(v){ ta.value = v; cambio(); }, focus(){ ta.focus(); } };
+}
+
+function explicarError(msg, sql){
+  let m = msg.match(/no such column: ([\w.]+)/);
+  if(m){
+    const col = m[1].split(".").pop().toLowerCase();
+    const usadas = [...new Set(Object.values(aliasMap(sql)))];
+    const en = Object.keys(SCHEMA).filter(t => SCHEMA[t].some(c => c.toLowerCase() === col));
+    let s = `La columna «${m[1]}» no existe en ${usadas.length === 1 ? "la tabla " + usadas[0] : usadas.length ? "las tablas " + usadas.join(", ") : "las tablas de la consulta"}.`;
+    if(en.length) s += ` Está en: ${en.join(", ")}.`;
+    if(usadas.length === 1) s += ` Columnas de ${usadas[0]}: ${SCHEMA[usadas[0]].join(", ")}.`;
+    return s;
+  }
+  if((m = msg.match(/no such table: (\w+)/))) return `La tabla «${m[1]}» no existe. Tablas disponibles: ${Object.keys(SCHEMA).join(", ")}.`;
+  if((m = msg.match(/ambiguous column name: (\S+)/))) return `«${m[1]}» está en varias tablas de la consulta: pon delante la tabla o su alias (p. ej. c.${m[1]}).`;
+  if((m = msg.match(/near "([^"]*)": syntax error/))) return `Error de sintaxis cerca de «${m[1]}».`;
+  if(/incomplete input/.test(msg)) return "La consulta está incompleta: ¿falta cerrar un paréntesis o una comilla?";
+  if(/misuse of aggregate/.test(msg)) return "Uso incorrecto de una función de agregado (COUNT, SUM…): los filtros sobre agregados van en HAVING, no en WHERE.";
+  return msg;
+}
+const errorHTML = (r, sql) => `<div class="msg bad">${esc(explicarError(r.error, sql))}</div><div class="sub">Error original: ${esc(r.error)}</div>`;
+const LEYENDA = `<div class="leyenda"><span><i style="background:#c084fc"></i>órdenes</span><span><i style="background:#fbbf24"></i>funciones</span><span><i style="background:#2dd4bf"></i>tablas</span><span><i style="background:#93c5fd"></i>columnas</span><span><i style="background:#86efac"></i>textos</span><span><i style="background:#fb923c"></i>números</span></div>`;
 
 function tablaHTML(res, max=500){
   if(!res.columns.length) return '<div class="msg info">Consulta ejecutada. No devuelve filas.</div>';
@@ -210,7 +359,8 @@ function abrirEj(id){
       <div class="sub" style="margin-top:10px">Tablas (toca una para ver sus datos):</div>
       ${esquemaHTML(e.sector)}
     </div>
-    <textarea id="sql" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off" placeholder="Escribe tu consulta…">${esc(estado.borradores[e.id] || "")}</textarea>
+    <div id="ed"></div>
+    ${LEYENDA}
     <div class="btns">
       <button class="btn pri" id="comprobar">Comprobar</button>
       <button class="btn" id="ejecutar">Solo ejecutar</button>
@@ -220,9 +370,12 @@ function abrirEj(id){
     </div>
     <div id="salida"></div>`;
   mostrar("ej");
-  const ta = $("#sql"), out = $("#salida");
-  ta.oninput = () => { estado.borradores[e.id] = ta.value; guardar(); };
-  ta.onkeydown = ev => { if((ev.ctrlKey||ev.metaKey) && ev.key==="Enter"){ ev.preventDefault(); $("#comprobar").click(); } };
+  const out = $("#salida");
+  const ta = crearEditor($("#ed"), estado.borradores[e.id] || "", {
+    placeholder: "Escribe tu consulta…",
+    onChange: v => { estado.borradores[e.id] = v; guardar(); },
+    onRun: () => $("#comprobar").click()
+  });
   $("#volver").onclick = () => { vistaLista(); mostrar("lista"); };
   if(sig) $("#siguiente").onclick = () => abrirEj(sig.id);
   v.querySelectorAll(".chip").forEach(c => c.onclick = () => {
@@ -231,19 +384,19 @@ function abrirEj(id){
   });
   $("#pista").onclick = () => out.innerHTML = `<div class="msg info">💡 ${esc(e.pista)}</div>`;
   $("#sol").onclick = () => {
-    out.innerHTML = `<div class="msg info">Una solución posible (hay más de una forma de hacerlo):</div><pre class="teoria">${esc(e.solucion)}</pre>
+    out.innerHTML = `<div class="msg info">Una solución posible (hay más de una forma de hacerlo):</div><pre class="hl codigo">${resaltar(e.solucion)}</pre>
       <button class="btn" id="copiar">Pegar en el editor</button>`;
-    $("#copiar").onclick = () => { ta.value = e.solucion; ta.oninput(); };
+    $("#copiar").onclick = () => { ta.value = e.solucion; };
   };
   $("#ejecutar").onclick = () => {
     if(!ta.value.trim()) return;
     const r = ejecutar(ta.value);
-    out.innerHTML = r.ok ? tablaHTML(r.res) : `<div class="msg bad">Error: ${esc(r.error)}</div>`;
+    out.innerHTML = r.ok ? tablaHTML(r.res) : errorHTML(r, ta.value);
   };
   $("#comprobar").onclick = () => {
     if(!ta.value.trim()) return;
     const r = ejecutar(ta.value);
-    if(!r.ok){ out.innerHTML = `<div class="msg bad">Error: ${esc(r.error)}</div>`; return; }
+    if(!r.ok){ out.innerHTML = errorHTML(r, ta.value); return; }
     const s = ejecutar(e.solucion);
     const c = comparar(r.res, s.res, e.ordenado);
     if(c.ok){
@@ -259,15 +412,17 @@ function abrirEj(id){
 function vistaLibre(){
   $("#v-libre").innerHTML = `
     <div class="card"><b>Zona libre</b><div class="sub">Prueba lo que quieras con todas las tablas. Los cambios (INSERT, DELETE…) no se guardan: cada ejecución parte de los datos originales.</div></div>
-    <textarea id="sql-libre" spellcheck="false" autocapitalize="off" autocorrect="off" autocomplete="off">${esc(estado.libre)}</textarea>
+    <div id="ed-libre"></div>
+    ${LEYENDA}
     <div class="btns"><button class="btn pri" id="run-libre">Ejecutar</button></div>
     <div id="out-libre"></div>`;
-  const ta = $("#sql-libre");
-  ta.oninput = () => { estado.libre = ta.value; guardar(); };
-  ta.onkeydown = ev => { if((ev.ctrlKey||ev.metaKey) && ev.key==="Enter"){ ev.preventDefault(); $("#run-libre").click(); } };
+  const ta = crearEditor($("#ed-libre"), estado.libre, {
+    onChange: v => { estado.libre = v; guardar(); },
+    onRun: () => $("#run-libre").click()
+  });
   $("#run-libre").onclick = () => {
     const r = ejecutar(ta.value);
-    $("#out-libre").innerHTML = r.ok ? tablaHTML(r.res) : `<div class="msg bad">Error: ${esc(r.error)}</div>`;
+    $("#out-libre").innerHTML = r.ok ? tablaHTML(r.res) : errorHTML(r, ta.value);
   };
 }
 
@@ -294,6 +449,10 @@ document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
 initSqlJs({ locateFile: f => `https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/${f}` })
   .then(S => {
     SQL = S; db = nuevaBD();
+    for(const s in TABLAS) for(const t of TABLAS[s]){
+      SCHEMA[t] = db.exec(`PRAGMA table_info(${t})`)[0].values.map(c => c[1]);
+      SCHEMA[t].forEach(c => COLS.add(c.toLowerCase()));
+    }
     $("#cargando").remove();
     progreso(); vistaLista(); vistaLibre(); vistaTablas(); mostrar("lista");
   })
