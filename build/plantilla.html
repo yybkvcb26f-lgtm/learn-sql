@@ -81,6 +81,19 @@ pre.hl.codigo{background:var(--code);color:var(--code-ink);border-radius:8px;pad
 .sug button small{color:var(--muted);font-size:11px;margin-left:6px}
 .sug .s-kw{border-left-color:#c084fc}.sug .s-fn{border-left-color:#fbbf24}.sug .s-tab{border-left-color:#2dd4bf}.sug .s-col{border-left-color:#93c5fd}
 .leyenda{display:flex;flex-wrap:wrap;gap:10px;font-size:12px;color:var(--muted);margin:6px 0 0}
+.teo h3{font-size:16px;margin:18px 0 6px;padding-top:14px;border-top:1px solid var(--line)}
+.teo h3:first-of-type{border-top:0;padding-top:0}
+.teo .et{font-size:12px;font-weight:600;color:var(--muted);text-transform:uppercase;letter-spacing:.04em;margin:12px 0 0}
+.teo p{margin:8px 0}.teo ul{margin:6px 0;padding-left:20px}.teo li{margin:3px 0}
+.teo code.inl,.msg code.inl{font:13px ui-monospace,Menlo,Consolas,monospace;background:var(--acc-soft);padding:1px 5px;border-radius:4px}
+.teo .err{background:var(--bad-soft);border-radius:8px;padding:8px 10px;margin-top:10px;font-size:14px}
+.teo .err ul{margin:4px 0 0}
+.link{background:none;border:0;color:var(--acc);font-size:14px;padding:8px 0 0;cursor:pointer;font-weight:600}
+.teo{scroll-margin-top:90px}
+.mod summary{gap:10px}.mod summary .sub{flex:none;white-space:nowrap}
+.indice{display:flex;flex-direction:column}
+.indice button{background:none;border:0;border-top:1px solid var(--line);text-align:left;padding:10px 2px;font-size:15px;color:var(--ink);cursor:pointer}
+.indice button:first-child{border-top:0}
 .leyenda i{display:inline-block;width:10px;height:10px;border-radius:2px;margin-right:4px;vertical-align:-1px}
 </style>
 </head>
@@ -95,11 +108,13 @@ pre.hl.codigo{background:var(--code);color:var(--code-ink);border-radius:8px;pad
   <section id="v-ej" class="hidden"></section>
   <section id="v-libre" class="hidden"></section>
   <section id="v-tablas" class="hidden"></section>
+  <section id="v-teoria" class="hidden"></section>
   <div id="cargando" class="msg info">Cargando motor SQL…</div>
 </main>
 
 <nav>
   <button data-v="lista" class="on">📚 Ejercicios</button>
+  <button data-v="teoria">📖 Teoría</button>
   <button data-v="libre">⌨️ Zona libre</button>
   <button data-v="tablas">🗂️ Tablas</button>
 </nav>
@@ -110,6 +125,7 @@ const SEED = __SEED__;
 const MODULOS = __MODULOS__;
 const EJERCICIOS = __EJERCICIOS__;
 const TABLAS = __TABLAS__;
+const TEORIA = __TEORIA__;
 const SECTORES = {banca:"Banca", farma:"Farma", retail:"Retail", fmcg:"FMCG"};
 
 // ---------- Estado (guardado en el navegador) ----------
@@ -309,7 +325,7 @@ function progreso(){
 }
 
 function mostrar(v){
-  for(const s of ["lista","ej","libre","tablas"]) $("#v-"+s).classList.toggle("hidden", s!==v);
+  for(const s of ["lista","ej","libre","tablas","teoria"]) $("#v-"+s).classList.toggle("hidden", s!==v);
   document.querySelectorAll("nav button").forEach(b => b.classList.toggle("on", b.dataset.v===v || (v==="ej" && b.dataset.v==="lista")));
   window.scrollTo(0,0);
 }
@@ -325,7 +341,8 @@ function vistaLista(){
     const abierto = hechos < ejs.length && !MODULOS.slice(0, MODULOS.indexOf(m)).some(mm =>
       EJERCICIOS.some(e => e.modulo===mm.id && (f==="todos"||e.sector===f) && !estado.hechos[e.id]));
     h += `<details class="card mod" ${abierto?"open":""}><summary><span>${esc(m.titulo)}</span><span class="sub">${hechos}/${ejs.length}</span></summary>
-      <pre class="teoria">${esc(m.teoria)}</pre>`;
+      <pre class="teoria">${esc(m.teoria)}</pre>
+      <button class="link" data-teo="${m.id}">📖 Ver teoría completa del nivel</button>`;
     for(const e of ejs){
       h += `<div class="ej ${estado.hechos[e.id]?"done":""}" data-id="${e.id}">
         <span class="chk">${estado.hechos[e.id]?"✓":""}</span>
@@ -336,6 +353,7 @@ function vistaLista(){
   }
   $("#v-lista").innerHTML = h;
   $("#v-lista").querySelectorAll(".ej").forEach(el => el.onclick = () => abrirEj(el.dataset.id));
+  $("#v-lista").querySelectorAll("[data-teo]").forEach(b => b.onclick = () => abrirTeoria(b.dataset.teo));
   $("#v-lista").querySelectorAll(".filtros button").forEach(b => b.onclick = () => { estado.filtro=b.dataset.f; guardar(); vistaLista(); });
 }
 
@@ -356,6 +374,7 @@ function abrirEj(id){
       <div class="row"><span class="sub">${esc(MODULOS.find(m=>m.id===e.modulo).titulo)}</span><span class="tag t-${e.sector}">${SECTORES[e.sector]}</span></div>
       <h2>${estado.hechos[e.id]?"✅ ":""}${esc(e.titulo)}</h2>
       <div>${esc(e.enunciado)}</div>
+      <button class="link" id="ver-teo">📖 Teoría de este nivel</button>
       <div class="sub" style="margin-top:10px">Tablas (toca una para ver sus datos):</div>
       ${esquemaHTML(e.sector)}
     </div>
@@ -378,6 +397,7 @@ function abrirEj(id){
   });
   $("#volver").onclick = () => { vistaLista(); mostrar("lista"); };
   if(sig) $("#siguiente").onclick = () => abrirEj(sig.id);
+  $("#ver-teo").onclick = () => abrirTeoria(e.modulo);
   v.querySelectorAll(".chip").forEach(c => c.onclick = () => {
     const r = ejecutar(`SELECT * FROM ${c.dataset.t} LIMIT 20`);
     out.innerHTML = `<div class="sub">Primeras filas de <b>${c.dataset.t}</b>:</div>` + tablaHTML(r.res);
@@ -426,6 +446,47 @@ function vistaLibre(){
   };
 }
 
+// Texto de teoría: párrafos, listas «• », `código` y **negrita**
+function fmt(t){
+  const inl = s => esc(s).replace(/`([^`]+)`/g, '<code class="inl">$1</code>').replace(/\*\*([^*]+)\*\*/g, "<b>$1</b>");
+  return t.split(/\n\n+/).map(par => {
+    const lineas = par.split("\n");
+    let h = "", lista = [];
+    const cerrar = () => { if(lista.length){ h += "<ul>" + lista.map(l => `<li>${inl(l)}</li>`).join("") + "</ul>"; lista = []; } };
+    for(const l of lineas){
+      if(l.startsWith("• ")) lista.push(l.slice(2));
+      else { cerrar(); if(l.trim()) h += `<p>${inl(l)}</p>`; }
+    }
+    cerrar();
+    return h;
+  }).join("");
+}
+
+function vistaTeoria(){
+  let h = `<div class="card"><b>Teoría</b><div class="sub">Sintaxis, explicación y ejemplo de cada tema. Los ejemplos usan las tablas de la app. Toca un nivel para abrirlo.</div></div>`;
+  for(const t of TEORIA){
+    h += `<details class="card mod teo" id="teo-${t.id}"><summary><span>${esc(t.titulo)}</span><span class="sub">${t.secciones.length} temas</span></summary>`;
+    for(const s of t.secciones){
+      h += `<h3>${esc(s.titulo)}</h3>
+        <div class="et">Sintaxis</div><pre class="hl codigo">${resaltar(s.sintaxis)}</pre>
+        ${fmt(s.texto)}
+        <div class="et">Ejemplo</div><pre class="hl codigo">${resaltar(s.ejemplo)}</pre>`;
+      if(s.errores.length) h += `<div class="err"><b>⚠️ Errores típicos</b><ul>${s.errores.map(x => `<li>${fmt(x).replace(/^<p>|<\/p>$/g, "")}</li>`).join("")}</ul></div>`;
+    }
+    h += `</details>`;
+  }
+  $("#v-teoria").innerHTML = h;
+  $("#v-teoria").querySelectorAll("[data-ir]").forEach(b => b.onclick = () => abrirTeoria(b.dataset.ir));
+}
+
+function abrirTeoria(id){
+  mostrar("teoria");
+  const d = $("#teo-" + id);
+  if(!d) return;
+  d.open = true;
+  setTimeout(() => d.scrollIntoView({block:"start"}), 0);
+}
+
 function vistaTablas(){
   let h = "";
   for(const s of Object.keys(SECTORES)){
@@ -454,7 +515,7 @@ initSqlJs({ locateFile: f => `https://cdn.jsdelivr.net/npm/sql.js@1.10.3/dist/${
       SCHEMA[t].forEach(c => COLS.add(c.toLowerCase()));
     }
     $("#cargando").remove();
-    progreso(); vistaLista(); vistaLibre(); vistaTablas(); mostrar("lista");
+    progreso(); vistaLista(); vistaLibre(); vistaTablas(); vistaTeoria(); mostrar("lista");
   })
   .catch(err => { $("#cargando").className = "msg bad"; $("#cargando").textContent = "No se pudo cargar el motor SQL. Revisa tu conexión. (" + err + ")"; });
 </script>
