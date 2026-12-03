@@ -36,6 +36,18 @@ def persona():
     return f"{random.choice(NOMBRES)} {random.choice(APELLIDOS)}"
 
 
+def unicos(filas, i=1):
+    """Evita nombres repetidos añadiendo un segundo apellido (sin tocar el azar)."""
+    vistos, out, k = set(), [], 0
+    for f in filas:
+        f = list(f)
+        while f[i] in vistos:
+            f[i] = f"{f[i]} {APELLIDOS[-1 - k % len(APELLIDOS)]}"
+            k += 1
+        vistos.add(f[i]); out.append(tuple(f))
+    return out
+
+
 sql = []
 
 # ---------------- BANCA ----------------
@@ -48,6 +60,7 @@ clientes = []
 for i in range(1, 31):
     seg = random.choices(["Particular", "Premium", "Empresa"], [6, 2, 2])[0]
     clientes.append((i, persona(), random.choice(CIUDADES), fecha("2015-01-01", "2026-06-30"), seg))
+clientes = unicos(clientes)
 sql.append(inserts("clientes", clientes))
 cuentas, cid = [], 1
 for c in clientes:
@@ -117,6 +130,7 @@ for t in tiendas:
         puesto = random.choice(["Vendedor", "Vendedor", "Cajero", "Reponedor"])
         emps.append((eid, persona(), t[0], puesto, round(random.uniform(18000, 24000), -2), jefe))
         eid += 1
+emps = unicos(emps)
 sql.append(inserts("empleados", emps))
 ventas = []
 for i in range(1, 151):

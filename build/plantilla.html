@@ -301,13 +301,30 @@ function norm(v){
   if(typeof v==="number") return (Math.round(v*100)/100).toFixed(2);
   return String(v);
 }
-function comparar(usuario, solucion, ordenado){
+// ¿Respeta el resultado el orden pedido? Los empates pueden ir en cualquier orden.
+function respetaOrden(filas, orden){
+  const cmp = (x, y) => x === y ? 0 : x === null ? -1 : y === null ? 1 : x < y ? -1 : 1;
+  for(let i = 1; i < filas.length; i++){
+    for(const [c, dir] of orden){
+      const r = cmp(filas[i-1][c], filas[i][c]) * (dir === "desc" ? -1 : 1);
+      if(r < 0) break;
+      if(r > 0) return false;
+    }
+  }
+  return true;
+}
+function comparar(usuario, solucion, ordenado, orden){
   const a = usuario.values.map(r => r.map(norm).join("¦"));
   const b = solucion.values.map(r => r.map(norm).join("¦"));
   if(usuario.columns.length !== solucion.columns.length)
     return {ok:false, motivo:`Tu resultado tiene ${usuario.columns.length} columna(s) y se esperaban ${solucion.columns.length}.`};
   if(a.length !== b.length)
     return {ok:false, motivo:`Tu resultado tiene ${a.length} fila(s) y se esperaban ${b.length}.`};
+  if(orden){
+    if([...a].sort().join("\n") !== [...b].sort().join("\n"))
+      return {ok:false, motivo:"El número de filas y columnas cuadra, pero algunos valores no coinciden (revisa filtros, redondeo y el orden de las columnas)."};
+    return respetaOrden(usuario.values, orden) ? {ok:true} : {ok:false, motivo:"Los datos son correctos, pero el orden no."};
+  }
   const A = ordenado ? a : [...a].sort(), B = ordenado ? b : [...b].sort();
   for(let i=0;i<A.length;i++) if(A[i]!==B[i]){
     const mismosDatos = [...a].sort().join("\n") === [...b].sort().join("\n");
@@ -342,7 +359,7 @@ function vistaLista(){
       EJERCICIOS.some(e => e.modulo===mm.id && (f==="todos"||e.sector===f) && !estado.hechos[e.id]));
     h += `<details class="card mod" ${abierto?"open":""}><summary><span>${esc(m.titulo)}</span><span class="sub">${hechos}/${ejs.length}</span></summary>
       <pre class="teoria">${esc(m.teoria)}</pre>
-      <button class="link" data-teo="${m.id}">📖 Ver teoría completa del nivel</button>`;
+      ${TEORIA.some(t => t.id === m.id) ? `<button class="link" data-teo="${m.id}">📖 Ver teoría completa del nivel</button>` : ""}`;
     for(const e of ejs){
       h += `<div class="ej ${estado.hechos[e.id]?"done":""}" data-id="${e.id}">
         <span class="chk">${estado.hechos[e.id]?"✓":""}</span>
@@ -374,7 +391,7 @@ function abrirEj(id){
       <div class="row"><span class="sub">${esc(MODULOS.find(m=>m.id===e.modulo).titulo)}</span><span class="tag t-${e.sector}">${SECTORES[e.sector]}</span></div>
       <h2>${estado.hechos[e.id]?"✅ ":""}${esc(e.titulo)}</h2>
       <div>${esc(e.enunciado)}</div>
-      <button class="link" id="ver-teo">📖 Teoría de este nivel</button>
+      ${TEORIA.some(t => t.id === e.modulo) ? `<button class="link" id="ver-teo">📖 Teoría de este nivel</button>` : ""}
       <div class="sub" style="margin-top:10px">Tablas (toca una para ver sus datos):</div>
       ${esquemaHTML(e.sector)}
     </div>
@@ -397,7 +414,7 @@ function abrirEj(id){
   });
   $("#volver").onclick = () => { vistaLista(); mostrar("lista"); };
   if(sig) $("#siguiente").onclick = () => abrirEj(sig.id);
-  $("#ver-teo").onclick = () => abrirTeoria(e.modulo);
+  if($("#ver-teo")) $("#ver-teo").onclick = () => abrirTeoria(e.modulo);
   v.querySelectorAll(".chip").forEach(c => c.onclick = () => {
     const r = ejecutar(`SELECT * FROM ${c.dataset.t} LIMIT 20`);
     out.innerHTML = `<div class="sub">Primeras filas de <b>${c.dataset.t}</b>:</div>` + tablaHTML(r.res);
@@ -418,7 +435,7 @@ function abrirEj(id){
     const r = ejecutar(ta.value);
     if(!r.ok){ out.innerHTML = errorHTML(r, ta.value); return; }
     const s = ejecutar(e.solucion);
-    const c = comparar(r.res, s.res, e.ordenado);
+    const c = comparar(r.res, s.res, e.ordenado, e.orden);
     if(c.ok){
       estado.hechos[e.id] = true; guardar(); progreso();
       out.innerHTML = `<div class="msg ok">✅ ¡Correcto!</div>` + tablaHTML(r.res);
